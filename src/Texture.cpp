@@ -8,7 +8,7 @@ Texture::Texture(const string& path){
     int w,h,channels;
     unsigned char* data = stbi_load(path.c_str(), &w, &h, &channels, 4);
     if(!data){
-        cout<<"failed to load texture: " << path <<stbi_failure_reason() <<endl;
+        cout<<"failed to load texture: " << path<<" : " <<stbi_failure_reason() <<endl;
         return;
     }
     glGenTextures(1, &m_id);

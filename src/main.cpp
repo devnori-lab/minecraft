@@ -1,9 +1,5 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
-// #include <cstddef>
-#include <cmath>
-#include <glm/ext/matrix_clip_space.hpp>
-#include <glm/ext/vector_float3.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
 #include <glm/glm.hpp>
@@ -11,7 +7,9 @@
 #include "Camera.h"
 #include "Shader.h"
 #include "Texture.h"
-// #include <cmath>
+#include <cmath>
+#include "Chunk.h"
+
 using namespace std;
 
 
@@ -67,113 +65,41 @@ int main (){
         shader.setInt("uTexture",0);
         
         
-        // cube data template
-                float v[] = {
-            //   x      y      z      u     v
-            // front (+z)
-            -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-             0.5f, -0.5f,  0.5f,  1.0f, 0.0f,
-             0.5f,  0.5f,  0.5f,  1.0f, 1.0f,
-            -0.5f,  0.5f,  0.5f,  0.0f, 1.0f,
-            // back (-z)
-             0.5f, -0.5f, -0.5f,  0.0f, 0.0f,
-            -0.5f, -0.5f, -0.5f,  1.0f, 0.0f,
-            -0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-             0.5f,  0.5f, -0.5f,  0.0f, 1.0f,
-            // left (-x)
-            -0.5f, -0.5f, -0.5f,  0.0f, 0.0f,
-            -0.5f, -0.5f,  0.5f,  1.0f, 0.0f,
-            -0.5f,  0.5f,  0.5f,  1.0f, 1.0f,
-            -0.5f,  0.5f, -0.5f,  0.0f, 1.0f,
-            // right (+x)
-             0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-             0.5f, -0.5f, -0.5f,  1.0f, 0.0f,
-             0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-             0.5f,  0.5f,  0.5f,  0.0f, 1.0f,
-            // top (+y)
-            -0.5f,  0.5f,  0.5f,  0.0f, 0.0f,
-             0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-             0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-            -0.5f,  0.5f, -0.5f,  0.0f, 1.0f,
-            // bottom (-y)
-            -0.5f, -0.5f, -0.5f,  0.0f, 0.0f,
-             0.5f, -0.5f, -0.5f,  1.0f, 0.0f,
-             0.5f, -0.5f,  0.5f,  1.0f, 1.0f,
-            -0.5f, -0.5f,  0.5f,  0.0f, 1.0f,
-        };
-
-        // every face uses the same pattern: (0,1,2) and (2,3,0), offset by 4 per face
-        unsigned int indeces[36];
-        for (int face = 0; face < 6; face++) {
-            unsigned int b = face * 4;   // first vertex face
-            int i = face * 6;            // first index slot face
-            indeces[i + 0] = b + 0;
-            indeces[i + 1] = b + 1;
-            indeces[i + 2] = b + 2;
-            indeces[i + 3] = b + 2;
-            indeces[i + 4] = b + 3;
-            indeces[i + 5] = b + 0;
+        
+        
+        Chunk chunk;
+        for (int x = 0; x < Chunk_Size; x++) {
+            for (int z = 0; z < Chunk_Size; z++) {
+                int height = 6 + (int)(3.0f * sin(x * 0.5f) * cos(z * 0.5f));  // 3..9 blocks tall
+                for (int y = 0; y < height; y++) {
+                    chunk.setBlock(x, y, z, 1);
+                }
+            }
         }
-
-        
-
+        chunk.buildMesh();   // only once
 
 
-
-
+        Camera camera(glm::vec3(8.0f, 14.0f, 28.0f));
+        camera.pitch = -30.0f;
 
 
 
 
 
 
-
-
-
-
-
-
-        // // making program
-        // GLuint shaderProg = createProgram(vSrc ,fSrc);
-
-        // GLint uLocation = glGetUniformLocation(shaderProg, "uTime");
-        // if(uLocation==-1){
-        //     cout<<"warning 'uniform -uTime- not found\n";
-        // }
-
-        
-
-
-
-        GLuint VAO, VBO, EBO;
-        glGenVertexArrays(1,&VAO);
-        glGenBuffers(1, &VBO);
-        glGenBuffers(1, &EBO);
-        glBindVertexArray(VAO); // start
-        glBindBuffer(GL_ARRAY_BUFFER, VBO);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indeces), indeces, GL_STATIC_DRAW);
-
-        glVertexAttribPointer(0,3, GL_FLOAT, GL_FALSE, 5*sizeof(float), nullptr);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5*sizeof(float), (void*)(3*sizeof(float)));
-        glEnableVertexAttribArray(1);
-
-        glBindVertexArray(0); //end
 
 
         glEnable(GL_DEPTH_TEST); // going 3d!!
         glEnable(GL_CULL_FACE); // back of triangle becomes invisible
         
 
-        Camera camera(glm::vec3(0.0f,0.0f, 3.0f));
         double lastX, lastY;
         glfwGetCursorPos(window, &lastX, &lastY);
         double lastTime = glfwGetTime();
 
         // game loop
-
+        bool wireframe = false;
+        bool f1WasDown = false;
         while (!glfwWindowShouldClose(window)){
             glfwPollEvents(); // handles input and window events
 
@@ -197,7 +123,13 @@ int main (){
             if(glfwGetKey(window, GLFW_KEY_LEFT_SHIFT)==GLFW_PRESS) u-=1.0f;
             camera.move(f,r,u,dt);
 
-            //
+                        // F1: toggle wireframe (only on the frame the key goes down)
+            bool f1Down = glfwGetKey(window, GLFW_KEY_F1) == GLFW_PRESS;
+            if (f1Down && !f1WasDown) {
+                wireframe = !wireframe;
+                glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
+            }
+            f1WasDown = f1Down;
 
             if (glfwGetKey(window, GLFW_KEY_ESCAPE)==GLFW_PRESS){
                 glfwSetWindowShouldClose(window, true);
@@ -209,9 +141,7 @@ int main (){
             shader.use(); // program is used here // every update comes after this
 
             texture.bind(0);
-            // glUniform1f(uLocation, (float)glfwGetTime());
-            // shader.setFloat("uTime", (float)glfwGetTime());
-
+     
             int fbw, fbh; // frame buffer width/height
             glfwGetFramebufferSize(window, &fbw, &fbh);
             // float aspect = fbw/fbh;
@@ -230,23 +160,21 @@ int main (){
             shader.setMat4("uView", view);
             shader.setMat4("uProjection", projection);
 
-            glBindVertexArray(VAO);
-            for (int x = -5; x < 5; x++) {
-                for (int z = -5; z < 5; z++) {
-                    glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3((float)x, -2.0f, (float)z));
-                    shader.setMat4("uModel", model);
-                    glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, nullptr);
-                }
-            }
-            // glDrawElements(GL_TRIANGLES , 36, GL_UNSIGNED_INT, nullptr); 
+          
+            shader.setMat4("uModel", glm::mat4(1.0f));   // chunk at the origin
+            chunk.draw();
+            
+
+
+
+
+
+
 
 
             glfwSwapBuffers(window);
         }
 
-        glDeleteVertexArrays(1, &VAO);
-        glDeleteBuffers(1, &VBO);
-        glDeleteBuffers(1, &EBO);
     }
     
     // glDeleteProgram(shaderProg);
