@@ -3,7 +3,7 @@
 #include <iostream>
 using namespace std;
 
-Texture::Texture(const string& path){
+Texture::Texture(const string& path, int maxMipLevel) {
     stbi_set_flip_vertically_on_load(true);
     int w,h,channels;
     unsigned char* data = stbi_load(path.c_str(), &w, &h, &channels, 4);
@@ -18,6 +18,7 @@ Texture::Texture(const string& path){
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, maxMipLevel);
     glGenerateMipmap(GL_TEXTURE_2D);
 
     stbi_image_free(data);

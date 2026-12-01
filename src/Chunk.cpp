@@ -20,6 +20,10 @@ static const Face faces[6]={
 };
 
 static const float UVS[4][2]={{0,0},{1,0},{1,1},{0,1}};
+constexpr int ATLAS_TILES = 4;                 // atlas is 4x4 tiles
+constexpr float TILE = 1.0f / ATLAS_TILES;     // one tile = 0.25 in UV space
+constexpr int FACE_TOP = 4;                    // positions in the FACES table
+constexpr int FACE_BOTTOM = 5;
 
 Chunk::Chunk(){
     glGenVertexArrays(1, &m_vao);
@@ -42,14 +46,14 @@ bool Chunk::inBounds(int x, int y, int z){
 int Chunk::index(int x, int y, int z) {
     return x + z * Chunk_Size + y * Chunk_Size * Chunk_Size;
 }
-uint8_t Chunk::getBlock(int x, int y, int z) const{
-    if(!inBounds(x, y, z)) return 0;
-    return m_blocks[index(x,y,z)];
+BlockType Chunk::getBlock(int x, int y, int z) const {
+    if (!inBounds(x, y, z)) return BlockType::Air;
+    return m_blocks[index(x, y, z)];
 }
 
-void Chunk::setBlock(int x, int y, int z, uint8_t type){
-    if(!inBounds(x, y, z)) return;
-    m_blocks[index(x,y,z)] = type;
+void Chunk::setBlock(int x, int y, int z, BlockType type) {
+    if (!inBounds(x, y, z)) return;
+    m_blocks[index(x, y, z)] = type;
 }
 
 void Chunk::buildMesh(){
@@ -59,23 +63,38 @@ void Chunk::buildMesh(){
     for(int y=0; y<Chunk_Size; y++){
         for(int z=0; z<Chunk_Size;z++){
             for(int x=0;x<Chunk_Size; x++){
-                if(getBlock(x, y, z) == 0) continue;
-                for(const Face& f:faces){
-                    if(getBlock(x+f.dx,y+f.dy,z+f.dz)!=0) continue;
-                    unsigned int base = vertices.size()/5;
-                    for (int c=0;c<4;c++){
-                        vertices.push_back(x+f.corners[c][0]);
-                        vertices.push_back(y+f.corners[c][1]);
-                        vertices.push_back(z+f.corners[c][2]);
-                        vertices.push_back(UVS[c][0]);
-                        vertices.push_back(UVS[c][1]);
+                BlockType type = getBlock(x, y, z);
+                if (!isSolid(type)) continue;
+                const BlockInfo& info = getBlockInfo(type);
+
+                for (int fi = 0; fi < 6; fi++) {
+                    const Face& f = faces[fi];
+                    if (isSolid(getBlock(x + f.dx, y + f.dy, z + f.dz))) continue;
+
+                    // which atlas tile does this face use?
+                    int tile = (fi == FACE_TOP)    ? info.top
+                             : (fi == FACE_BOTTOM) ? info.bottom
+                             :                       info.side;
+
+                    // bottom-left UV of that tile (row 0 is the TOP of the image)
+                    float u0 = (tile % ATLAS_TILES) * TILE;
+                    float v0 = 1.0f - (tile / ATLAS_TILES + 1) * TILE;
+
+                    unsigned int base = vertices.size() / 5;
+                    for (int c = 0; c < 4; c++) {
+                        vertices.push_back(x + f.corners[c][0]);
+                        vertices.push_back(y + f.corners[c][1]);
+                        vertices.push_back(z + f.corners[c][2]);
+                        vertices.push_back(u0 + UVS[c][0] * TILE);   // 0..1 → u0..u0+TILE
+                        vertices.push_back(v0 + UVS[c][1] * TILE);
                     }
-                    indeces.push_back(base+0);
-                    indeces.push_back(base+1);
-                    indeces.push_back(base+2);
-                    indeces.push_back(base+2);
-                    indeces.push_back(base+3);
-                    indeces.push_back(base+0);
+
+                    indeces.push_back(base + 0);
+                    indeces.push_back(base + 1);
+                    indeces.push_back(base + 2);
+                    indeces.push_back(base + 2);
+                    indeces.push_back(base + 3);
+                    indeces.push_back(base + 0);
                 }
             }
         }

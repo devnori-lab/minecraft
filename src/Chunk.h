@@ -1,6 +1,6 @@
 #pragma once 
 #include <GL/glew.h>
-#include <cstdint>
+#include "Block.h"
 
 constexpr int Chunk_Size = 16;
 
@@ -11,14 +11,14 @@ class Chunk{
         Chunk(const Chunk&) = delete; //delete copy construction
         Chunk& operator = (const Chunk&) = delete; // delete copy assignment
         
-        uint8_t getBlock(int x, int y, int z) const;
-        void setBlock(int x, int y, int z, uint8_t type);
-
+        BlockType getBlock(int x, int y, int z) const;
+        void setBlock(int x, int y, int z, BlockType type);
+        
         void buildMesh();
         void draw() const;
     
     private:
-        uint8_t m_blocks[Chunk_Size*Chunk_Size*Chunk_Size]={};
+        BlockType m_blocks[Chunk_Size * Chunk_Size * Chunk_Size] = {};   // {} = all Air (0)
         GLuint m_vao = 0, m_vbo = 0, m_ebo = 0;
         GLsizei m_indexCount = 0;
         static bool inBounds(int x, int y, int z);

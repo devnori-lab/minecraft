@@ -39,6 +39,8 @@ glm::lookAt(eye,target,up) // this builds a view matrix
 
 delta time: dt: to make fps constant
 
+mipmap: optimizing texture for far objects.
+
 
 # Build and run
 ```

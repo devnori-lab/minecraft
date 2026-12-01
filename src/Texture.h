@@ -4,11 +4,12 @@
 
 class Texture{
     public:
-        explicit Texture(const std::string& path);
+        explicit Texture(const std::string& path, int maxMipLevel = 1000);
         ~Texture();
         Texture(const Texture&) = delete;
         Texture& operator = (const Texture) = delete;
         void bind(int unit) const;
+        
     private:
         unsigned int m_id = 0;
     

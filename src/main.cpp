@@ -60,23 +60,44 @@ int main (){
 
     {
         Shader shader(ASSET_DIR "shaders/basic.vert", ASSET_DIR "shaders/basic.frag");
-        Texture texture(ASSET_DIR "textures/tile_01.png");
+        Texture atlas(ASSET_DIR "textures/atlas.png", 4);   // 16px tiles → max mip level 4
         shader.use();
         shader.setInt("uTexture",0);
         
         
         
         
+        // height of the terrain at column(x, z)
+        auto heightAt = [](int x, int z) {
+            return 6 + (int)(3.0f * sin(x * 0.5f) * cos(z * 0.5f));
+        };
+
         Chunk chunk;
         for (int x = 0; x < Chunk_Size; x++) {
             for (int z = 0; z < Chunk_Size; z++) {
-                int height = 6 + (int)(3.0f * sin(x * 0.5f) * cos(z * 0.5f));  // 3..9 blocks tall
-                for (int y = 0; y < height; y++) {
-                    chunk.setBlock(x, y, z, 1);
+                int h = heightAt(x, z);
+                for (int y = 0; y < h; y++) {
+                    BlockType type;
+                    if (y == h - 1)      type = BlockType::Grass;   // top layer
+                    else if (y >= h - 4) type = BlockType::Dirt;    // 3 layers of dirt
+                    else                 type = BlockType::Stone;   // everything below
+                    chunk.setBlock(x, y, z, type);
                 }
             }
         }
-        chunk.buildMesh();   // only once
+
+        // a log pillar standing on the ground
+        int th = heightAt(10, 10);
+        for (int y = th; y < th + 4; y++) {
+            chunk.setBlock(10, y, 10, BlockType::Log);
+        }
+
+        // a floating showcase row: one of every block type
+        for (int i = 1; i < static_cast<int>(BlockType::Count); i++) {
+            chunk.setBlock(i - 1, 13, 1, static_cast<BlockType>(i));
+        }
+
+        chunk.buildMesh();  // only once
 
 
         Camera camera(glm::vec3(8.0f, 14.0f, 28.0f));
@@ -140,7 +161,7 @@ int main (){
             // glUseProgram(shaderProg);
             shader.use(); // program is used here // every update comes after this
 
-            texture.bind(0);
+            atlas.bind(0);
      
             int fbw, fbh; // frame buffer width/height
             glfwGetFramebufferSize(window, &fbw, &fbh);
