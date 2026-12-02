@@ -7,8 +7,7 @@
 #include "Camera.h"
 #include "Shader.h"
 #include "Texture.h"
-#include <cmath>
-#include "Chunk.h"
+#include "World.h"
 
 using namespace std;
 
@@ -68,41 +67,18 @@ int main (){
         
         
         // height of the terrain at column(x, z)
-        auto heightAt = [](int x, int z) {
-            return 6 + (int)(3.0f * sin(x * 0.5f) * cos(z * 0.5f));
-        };
+        // auto heightAt = [](int x, int z) {
+        //     return 6 + (int)(3.0f * sin(x * 0.5f) * cos(z * 0.5f));
+        // };
 
-        Chunk chunk;
-        for (int x = 0; x < Chunk_Size; x++) {
-            for (int z = 0; z < Chunk_Size; z++) {
-                int h = heightAt(x, z);
-                for (int y = 0; y < h; y++) {
-                    BlockType type;
-                    if (y == h - 1)      type = BlockType::Grass;   // top layer
-                    else if (y >= h - 4) type = BlockType::Dirt;    // 3 layers of dirt
-                    else                 type = BlockType::Stone;   // everything below
-                    chunk.setBlock(x, y, z, type);
-                }
-            }
-        }
-
-        // a log pillar standing on the ground
-        int th = heightAt(10, 10);
-        for (int y = th; y < th + 4; y++) {
-            chunk.setBlock(10, y, 10, BlockType::Log);
-        }
-
-        // a floating showcase row: one of every block type
-        for (int i = 1; i < static_cast<int>(BlockType::Count); i++) {
-            chunk.setBlock(i - 1, 13, 1, static_cast<BlockType>(i));
-        }
-
-        chunk.buildMesh();  // only once
+        World world;
+        world.generateArea(4);
+       
 
 
-        Camera camera(glm::vec3(8.0f, 14.0f, 28.0f));
+        Camera camera(glm::vec3(0.0f, 50.0f, 30.0f));
         camera.pitch = -30.0f;
-
+        camera.speed = 20.0f;
 
 
 
@@ -173,7 +149,7 @@ int main (){
             // glm::mat4 view = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -3.0f)); // camera at a distance
             glm::mat4 view = camera.getViewMatrix();
         
-            glm::mat4 projection = glm::perspective(glm::radians(camera.fov), aspect, 0.1f, 100.0f);
+            glm::mat4 projection = glm::perspective(glm::radians(camera.fov), aspect, 0.1f, 500.0f);
 
 
 
@@ -182,8 +158,7 @@ int main (){
             shader.setMat4("uProjection", projection);
 
           
-            shader.setMat4("uModel", glm::mat4(1.0f));   // chunk at the origin
-            chunk.draw();
+            world.draw(shader);
             
 
 

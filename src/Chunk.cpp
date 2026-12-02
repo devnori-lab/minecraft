@@ -1,8 +1,9 @@
 #include "Chunk.h"
-#include <cstddef>
-#include <cstdint>
 #include <vector>
+#include "World.h"
+
 using namespace std;
+
 
 struct Face{
     int dx, dy, dz;
@@ -25,7 +26,7 @@ constexpr float TILE = 1.0f / ATLAS_TILES;     // one tile = 0.25 in UV space
 constexpr int FACE_TOP = 4;                    // positions in the FACES table
 constexpr int FACE_BOTTOM = 5;
 
-Chunk::Chunk(){
+Chunk::Chunk(int cx, int cz):m_cx(cx), m_cz(cz){
     glGenVertexArrays(1, &m_vao);
     glGenBuffers(1,&m_vbo);
     glGenBuffers(1,&m_ebo);
@@ -38,10 +39,14 @@ Chunk::~Chunk(){
 
 bool Chunk::inBounds(int x, int y, int z){
     return x>=0 && x<Chunk_Size && 
-           y>=0 && y<Chunk_Size && 
+           y>=0 && y<Chunk_Height && 
            z>=0 && z<Chunk_Size;
 }
 
+BlockType Chunk::getNeighbour(const World& world, int x, int y, int z) const {
+    if (inBounds(x, y, z)) return m_blocks[index(x, y, z)];   // fast path: inside this chunk
+    return world.getBlock(m_cx * Chunk_Size + x, y, m_cz * Chunk_Size + z);
+}
 
 int Chunk::index(int x, int y, int z) {
     return x + z * Chunk_Size + y * Chunk_Size * Chunk_Size;
@@ -56,11 +61,11 @@ void Chunk::setBlock(int x, int y, int z, BlockType type) {
     m_blocks[index(x, y, z)] = type;
 }
 
-void Chunk::buildMesh(){
+void Chunk::buildMesh(const World& world){
     vector<float> vertices;
     vector<unsigned int> indeces;
 
-    for(int y=0; y<Chunk_Size; y++){
+    for(int y=0; y<Chunk_Height; y++){
         for(int z=0; z<Chunk_Size;z++){
             for(int x=0;x<Chunk_Size; x++){
                 BlockType type = getBlock(x, y, z);
