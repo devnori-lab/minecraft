@@ -42,6 +42,15 @@ delta time: dt: to make fps constant
 mipmap: optimizing texture for far objects.
 
 
+CHUNK PLAN::
+render distance R = 8:
+
+  generate (block data only)  within R + 1
+  mesh (and draw)             within R, and only if all 4 neighbours exist
+  unload                      beyond R + 2
+
+
+
 # Build and run
 ```
 cmake -S . -B build -G Ninja && cmake --build build && ./build/mc

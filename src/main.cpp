@@ -72,7 +72,7 @@ int main (){
         // };
 
         World world;
-        world.generateArea(4);
+        // world.generateArea(4);
        
 
 
@@ -157,7 +157,7 @@ int main (){
             shader.setMat4("uView", view);
             shader.setMat4("uProjection", projection);
 
-          
+            world.update(camera.position);
             world.draw(shader);
             
 

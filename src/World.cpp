@@ -3,6 +3,8 @@
 #include <stb/stb_perlin.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <vector>
+#include <cmath>
 using namespace std;
 
 // integer division that rounds DOWN (C++ '/' rounds toward zero)
@@ -58,23 +60,77 @@ void World::generateTerrain(Chunk& chunk) {
     }
 }
 
-void World::generateArea(int radius) {
-    // pass 1: create and fill every chunk
-    for (int cx = -radius; cx < radius; cx++) {
-        for (int cz = -radius; cz < radius; cz++) {
-            auto chunk = make_unique<Chunk>(cx, cz);
-            generateTerrain(*chunk);
-            m_chunks[key(cx, cz)] = move(chunk);
+void World::generateChunk(int cx, int cz) {
+    auto chunk = make_unique<Chunk>(cx, cz);
+    generateTerrain(*chunk);
+    m_chunks[key(cx, cz)] = move(chunk);
+}
+
+bool World::hasAllNeighbours(int cx, int cz) const {
+    return getChunk(cx + 1, cz) && getChunk(cx - 1, cz) &&
+           getChunk(cx, cz + 1) && getChunk(cx, cz - 1);
+}
+
+void World::update(const glm::vec3& playerPos) {
+    // which chunk is the player in?
+    int pcx = floorDiv(static_cast<int>(floor(playerPos.x)), Chunk_Size);
+    int pcz = floorDiv(static_cast<int>(floor(playerPos.z)), Chunk_Size);
+
+    int meshDist   = renderDistance;       // draw these
+    int genDist    = renderDistance + 1;   // data-only border ring
+    int unloadDist = renderDistance + 2;   // buffer zone (hysteresis)
+
+    // unload far chunks ....
+    for (auto it = m_chunks.begin(); it != m_chunks.end(); ) {
+        int dx = it->second->cx() - pcx;
+        int dz = it->second->cz() - pcz;
+        if (dx * dx + dz * dz > unloadDist * unloadDist) {
+            it = m_chunks.erase(it);   // unique_ptr deletes the chunk → its destructor frees GL buffers
+        } else {
+            ++it;
         }
     }
-    // pass 2: mesh, now that every neighbour exists
-    for (auto& [k, chunk] : m_chunks) {
-        chunk->buildMesh(*this);
+
+    // find missing....
+    struct Job { int cx, cz, dist2; };
+    vector<Job> toGenerate, toMesh;
+
+    for (int dx = -genDist; dx <= genDist; dx++) {
+        for (int dz = -genDist; dz <= genDist; dz++) {
+            int d2 = dx * dx + dz * dz;
+            if (d2 > genDist * genDist) continue;      // circle, not square
+
+            int cx = pcx + dx, cz = pcz + dz;
+            Chunk* chunk = getChunk(cx, cz);
+
+            if (!chunk) {
+                toGenerate.push_back({cx, cz, d2});
+            } else if (!chunk->isMeshed() && d2 <= meshDist * meshDist && hasAllNeighbours(cx, cz)) {
+                toMesh.push_back({cx, cz, d2});
+            }
+        }
+    }
+
+    // nearest first
+    auto nearer = [](const Job& a, const Job& b) { return a.dist2 < b.dist2; };
+    sort(toGenerate.begin(), toGenerate.end(), nearer);
+    sort(toMesh.begin(), toMesh.end(), nearer);
+
+    // do a limited amount of work this frame...
+    const int MAX_GEN_PER_FRAME  = 4;
+    const int MAX_MESH_PER_FRAME = 4;
+
+    for (int i = 0; i < (int)toGenerate.size() && i < MAX_GEN_PER_FRAME; i++) {
+        generateChunk(toGenerate[i].cx, toGenerate[i].cz);
+    }
+    for (int i = 0; i < (int)toMesh.size() && i < MAX_MESH_PER_FRAME; i++) {
+        getChunk(toMesh[i].cx, toMesh[i].cz)->buildMesh(*this);
     }
 }
 
 void World::draw(const Shader& shader) const {
     for (const auto& [k, chunk] : m_chunks) {
+        if (!chunk->isMeshed()) continue;
         glm::vec3 offset(chunk->cx() * Chunk_Size, 0.0f, chunk->cz() * Chunk_Size);
         shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), offset));
         chunk->draw();

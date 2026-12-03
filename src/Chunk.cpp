@@ -119,6 +119,8 @@ void Chunk::buildMesh(const World& world){
     glEnableVertexAttribArray(1);
 
     glBindVertexArray(0);
+    
+    m_meshed = true;
 }
 
 void Chunk::draw() const{

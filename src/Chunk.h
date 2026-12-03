@@ -23,6 +23,7 @@ class Chunk{
         
         void buildMesh(const World& world);
         void draw() const;
+        bool isMeshed() const { return m_meshed; }
 
     private:
         int m_cx, m_cz;
@@ -36,5 +37,6 @@ class Chunk{
         
         static bool inBounds(int x, int y, int z);
         static int index(int x, int y, int z);
+        bool m_meshed = false;
 
 };
