@@ -10,6 +10,8 @@
 #include "World.h"
 #include "LineMesh.h"
 #include <vector>
+#include "Player.h"
+#include "TextRenderer.h"
 
 using namespace std;
 
@@ -19,6 +21,11 @@ using namespace std;
 void resize(GLFWwindow*, int width, int height){
     //(void)window; // not needed
     glViewport(0, 0, width, height);
+}
+
+static double g_scroll = 0.0;  
+void onScroll(GLFWwindow*, double /*xoffset*/, double yoffset) {
+    g_scroll += yoffset;
 }
 
 
@@ -42,6 +49,7 @@ int main (){
     }
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, resize);
+    glfwSetScrollCallback(window, onScroll);
     // time to use glew: loading opengl functions
     GLenum error = glewInit();
     if(error!= GLEW_OK && error!= GLEW_ERROR_NO_GLX_DISPLAY){
@@ -92,7 +100,8 @@ int main (){
 
         Camera camera(glm::vec3(0.0f, 50.0f, 30.0f));
         camera.pitch = -30.0f;
-        camera.speed = 20.0f;
+        Player player(glm::vec3(0.5f, 60.0f, 0.5f));   // drop in from the sky
+        bool fWasDown = false;
 
 
 
@@ -111,37 +120,99 @@ int main (){
         // game loop
         bool wireframe = false;
         bool f1WasDown = false;
+        BlockType shownInTitle = BlockType::Air;
+
+
+        TextRenderer text;
+        bool showDebug = false, f3WasDown = false;
+        int frames = 0, fps = 0;
+        double fpsTimer = glfwGetTime();
+
         while (!glfwWindowShouldClose(window)){
             glfwPollEvents(); // handles input and window events
 
             // camera control
             double time = glfwGetTime();
             float dt = (float)(time-lastTime);
+            dt = min(dt, 0.1f);   // after a freeze (dragging the window), don't simulate a giant step
             lastTime=time;
+            frames++;
+            if (time - fpsTimer >= 0.5) {               // update twice a second, so it's readable
+                fps = static_cast<int>(frames / (time - fpsTimer) + 0.5);
+                frames = 0;
+                fpsTimer = time;
+            }
+
             double mx, my;
             glfwGetCursorPos(window, &mx, &my);
             camera.MouseControl((float)(mx-lastX), (float)(my-lastY));
             lastX = mx;
             lastY = my;
 
-            // player movements
-            float f=0.0f, r=0.0f, u=0.0f;
-            if(glfwGetKey(window, GLFW_KEY_W)==GLFW_PRESS) f+=1.0f;
-            if(glfwGetKey(window, GLFW_KEY_S)==GLFW_PRESS) f-=1.0f;
-            if(glfwGetKey(window, GLFW_KEY_D)==GLFW_PRESS) r+=1.0f;
-            if(glfwGetKey(window, GLFW_KEY_A)==GLFW_PRESS) r-=1.0f;
-            if(glfwGetKey(window, GLFW_KEY_SPACE)==GLFW_PRESS) u+=1.0f;
-            if(glfwGetKey(window, GLFW_KEY_LEFT_SHIFT)==GLFW_PRESS) u-=1.0f;
-            camera.move(f,r,u,dt);
 
-                        // F1: toggle wireframe (only on the frame the key goes down)
+
+
+
+
+
+
+
+
+
+
+
+            // ---- player input ----
+            float f = 0.0f, r = 0.0f;
+            if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) f += 1.0f;
+            if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) f -= 1.0f;
+            if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) r += 1.0f;
+            if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) r -= 1.0f;
+            bool space = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
+            bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
+
+            // F: toggle flying
+            bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+            if (fDown && !fWasDown) {
+                player.flying = !player.flying;
+                player.velocity = glm::vec3(0.0f);
+            }
+            fWasDown = fDown;
+
+            // ---- physics (only once the ground under us exists) ----
+            if (world.isLoadedAt(player.position.x, player.position.z)) {
+                player.update(world, f, r, space, shift, camera.yaw, dt);
+            }
+            camera.position = player.eyePosition();
+
+            world.update(player.position);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            // F1: toggle wireframe (only on the frame the key goes down)
             bool f1Down = glfwGetKey(window, GLFW_KEY_F1) == GLFW_PRESS;
             if (f1Down && !f1WasDown) {
                 wireframe = !wireframe;
                 glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
             }
             f1WasDown = f1Down;
-
+            bool f3Down = glfwGetKey(window, GLFW_KEY_F3) == GLFW_PRESS;
+            if (f3Down && !f3WasDown) showDebug = !showDebug;
+            f3WasDown = f3Down;
             if (glfwGetKey(window, GLFW_KEY_ESCAPE)==GLFW_PRESS){
                 glfwSetWindowShouldClose(window, true);
             }
@@ -178,7 +249,8 @@ int main (){
 
             // ---- left click: break ----
             bool leftDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-            if (leftDown && !leftWasDown && hit.hit) {
+            if (leftDown && !leftWasDown && hit.hit &&
+                isBreakable(world.getBlock(hit.block.x, hit.block.y, hit.block.z))) {
                 world.setBlock(hit.block.x, hit.block.y, hit.block.z, BlockType::Air);
             }
             leftWasDown = leftDown;
@@ -187,9 +259,31 @@ int main (){
             bool rightDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
             if (rightDown && !rightWasDown && hit.hit && hit.normal != glm::ivec3(0)) {
                 glm::ivec3 p = hit.block + hit.normal;
-                world.setBlock(p.x, p.y, p.z, selected);
+                if (!player.overlapsBlock(p)) {
+                    world.setBlock(p.x, p.y, p.z, selected);
+                }
             }
             rightWasDown = rightDown;
+
+
+            for (int n = 1; n <= 9; n++) {
+                if (glfwGetKey(window, GLFW_KEY_0 + n) == GLFW_PRESS) {
+                    selected = static_cast<BlockType>(n);
+                }
+            }
+            if (g_scroll != 0.0) {
+                int count = static_cast<int>(BlockType::Count) - 1;   // 15 real blocks
+                int idx   = static_cast<int>(selected) - 1;           // 0..14
+                int step  = (g_scroll > 0.0) ? -1 : 1;                 // wheel up = previous
+                idx = (idx + step + count) % count;                    // wrap both ways
+                selected = static_cast<BlockType>(idx + 1);
+                g_scroll = 0.0;
+            }
+            if (selected != shownInTitle) {
+                string title = string("Minecraft - ") + getBlockInfo(selected).name;
+                glfwSetWindowTitle(window, title.c_str());
+                shownInTitle = selected;
+            }
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
             world.draw(shader);
             // ---- outline around the targeted block ----
@@ -212,7 +306,72 @@ int main (){
 
 
 
+            // ---- F3 debug screen ----
+            if (showDebug) {
+                glm::vec3 p = player.position;
+                glm::ivec3 b(glm::floor(p));
+                int cx = static_cast<int>(floor(p.x / Chunk_Size));
+                int cz = static_cast<int>(floor(p.z / Chunk_Size));
 
+                // yaw -90 = looking down -Z. Minecraft calls -Z north, +X east.
+                static const char* DIRS[] = { "east (+X)", "south (+Z)", "west (-X)", "north (-Z)" };
+                float a = fmod(fmod(camera.yaw, 360.0f) + 360.0f, 360.0f);   // 0..360, even for negative yaw
+                const char* facing = DIRS[static_cast<int>((a + 45.0f) / 90.0f) % 4];
+
+                char target[96] = "Looking at: nothing";
+                if (hit.hit) {
+                    snprintf(target, sizeof(target), "Looking at: %d %d %d  %s",
+                             hit.block.x, hit.block.y, hit.block.z,
+                             getBlockInfo(world.getBlock(hit.block.x, hit.block.y, hit.block.z)).name);
+                }
+
+                char info[1024];
+                snprintf(info, sizeof(info),
+                    "OpenGL Minecraft   %d fps\n"
+                    "\n"
+                    "XYZ: %.3f / %.3f / %.3f\n"
+                    "Block: %d %d %d\n"
+                    "Chunk: %d %d %d in %d %d\n"
+                    "Facing: %s  (%.1f / %.1f)\n"
+                    "\n"
+                    "Mode: %s   On ground: %s\n"
+                    "Velocity: %.2f / %.2f / %.2f\n"
+                    "Chunks loaded: %zu\n"
+                    "Selected: %s\n"
+                    "%s\n",
+                    fps,
+                    p.x, p.y, p.z,
+                    b.x, b.y, b.z,
+                    b.x - cx * Chunk_Size, b.y, b.z - cz * Chunk_Size, cx, cz,
+                    facing, camera.yaw, camera.pitch,
+                    player.flying ? "flying" : "walking", player.onGround ? "yes" : "no",
+                    player.velocity.x, player.velocity.y, player.velocity.z,
+                    world.chunkCount(),
+                    getBlockInfo(selected).name,
+                    target);
+
+                // 2D overlay: no depth, no culling (the flipped y reverses the winding), always filled
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_CULL_FACE);
+                if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+                // (0,0) = top-left pixel, y down, like the font. Then 2x bigger.
+                glm::mat4 screen = glm::ortho(0.0f, (float)fbw, (float)fbh, 0.0f);
+                screen = glm::scale(screen, glm::vec3(2.0f, 2.0f, 1.0f));
+
+                lineShader.use();
+                // shadow: black copy shifted 1 unit right/down → readable on any background
+                lineShader.setMat4("uMVP", glm::translate(screen, glm::vec3(1.0f, 1.0f, 0.0f)));
+                lineShader.setVec3("uColor", glm::vec3(0.0f));
+                text.draw(4, 4, info);
+                lineShader.setMat4("uMVP", screen);
+                lineShader.setVec3("uColor", glm::vec3(1.0f));
+                text.draw(4, 4, info);
+
+                if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+                glEnable(GL_CULL_FACE);
+                glEnable(GL_DEPTH_TEST);
+            }
 
 
 

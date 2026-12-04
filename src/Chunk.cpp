@@ -21,7 +21,7 @@ static const Face faces[6]={
 };
 
 static const float UVS[4][2]={{0,0},{1,0},{1,1},{0,1}};
-constexpr int ATLAS_TILES = 4;                 // atlas is 4x4 tiles
+constexpr int ATLAS_TILES = 8;               
 constexpr float TILE = 1.0f / ATLAS_TILES;     // one tile = 0.25 in UV space
 constexpr int FACE_TOP = 4;                    // positions in the FACES table
 constexpr int FACE_BOTTOM = 5;
@@ -44,6 +44,7 @@ bool Chunk::inBounds(int x, int y, int z){
 }
 
 BlockType Chunk::getNeighbour(const World& world, int x, int y, int z) const {
+    if (y < 0) return BlockType::Bedrock;   // below the world counts as solid → no bottom faces
     if (inBounds(x, y, z)) return m_blocks[index(x, y, z)];   // fast path: inside this chunk
     return world.getBlock(m_cx * Chunk_Size + x, y, m_cz * Chunk_Size + z);
 }

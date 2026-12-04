@@ -35,6 +35,16 @@ BlockType World::getBlock(int x, int y, int z) const {
     if (!chunk) return BlockType::Air;
     return chunk->getBlock(floorMod(x, Chunk_Size), y, floorMod(z, Chunk_Size));
 }
+// scramble a position into a "random-looking" number that is ALWAYS the same for the same input
+static uint32_t hash3(int x, int y, int z) {
+    uint32_t h = static_cast<uint32_t>(x) * 73856093u
+               ^ static_cast<uint32_t>(y) * 19349663u
+               ^ static_cast<uint32_t>(z) * 83492791u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return h;
+}
 
 void World::generateTerrain(Chunk& chunk) {
     for (int x = 0; x < Chunk_Size; x++) {
@@ -56,6 +66,9 @@ void World::generateTerrain(Chunk& chunk) {
                 if (y == h - 1)      type = BlockType::Grass;
                 else if (y >= h - 4) type = BlockType::Dirt;
                 else                 type = BlockType::Stone;
+                // bedrock: y=0 always; y=1..3 with chance 3/4, 2/4, 1/4
+                if (y == 0 || (y <= 3 && hash3(wx, y, wz) % 4 < static_cast<uint32_t>(4 - y)))
+                    type = BlockType::Bedrock;
                 chunk.setBlock(x, y, z, type);
             }
         }
@@ -212,4 +225,10 @@ RayHit World::raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDi
         normal[axis] = -step[axis];   // moved +x → entered through the -x face
     }
     return result;   // hit == false
+}
+
+bool World::isLoadedAt(float x, float z) const {
+    Chunk* chunk = getChunk(floorDiv(static_cast<int>(floor(x)), Chunk_Size),
+                            floorDiv(static_cast<int>(floor(z)), Chunk_Size));
+    return chunk && chunk->isMeshed();
 }

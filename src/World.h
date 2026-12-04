@@ -29,7 +29,7 @@ public:
 
     void setBlock(int x, int y, int z, BlockType type);
     RayHit raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const;
-
+    bool isLoadedAt(float x, float z) const;
 
 private:
     std::unordered_map<int64_t, std::unique_ptr<Chunk>> m_chunks;
