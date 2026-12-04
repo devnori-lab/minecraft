@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <vector>
 #include <cmath>
+#include <limits>
+
 using namespace std;
 
 // integer division that rounds DOWN (C++ '/' rounds toward zero)
@@ -135,4 +137,79 @@ void World::draw(const Shader& shader) const {
         shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), offset));
         chunk->draw();
     }
+}
+
+void World::remesh(int cx, int cz) {
+    Chunk* chunk = getChunk(cx, cz);
+    // only chunks that already have a mesh; unmeshed ones get meshed by update() with fresh data anyway
+    if (chunk && chunk->isMeshed()) {
+        chunk->buildMesh(*this);
+    }
+}
+
+void World::setBlock(int x, int y, int z, BlockType type) {
+    int cx = floorDiv(x, Chunk_Size);
+    int cz = floorDiv(z, Chunk_Size);
+    Chunk* chunk = getChunk(cx, cz);
+    if (!chunk) return;
+
+    int lx = floorMod(x, Chunk_Size);
+    int lz = floorMod(z, Chunk_Size);
+    chunk->setBlock(lx, y, lz, type);
+
+    remesh(cx, cz);
+
+    // on a border? the neighbour's mesh shows (or hides) a face against this block too
+    if (lx == 0)              remesh(cx - 1, cz);
+    if (lx == Chunk_Size - 1) remesh(cx + 1, cz);
+    if (lz == 0)              remesh(cx, cz - 1);
+    if (lz == Chunk_Size - 1) remesh(cx, cz + 1);
+}
+
+RayHit World::raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const {
+    RayHit result;
+    const float INF = numeric_limits<float>::infinity();
+
+    glm::ivec3 pos = glm::ivec3(glm::floor(origin));   // block the ray starts in
+    glm::ivec3 step(0);
+    glm::vec3 tMax(INF), tDelta(INF);
+
+    for (int i = 0; i < 3; i++) {   // i = 0,1,2 → x,y,z
+        if (dir[i] > 0.0f) {
+            step[i]   = 1;
+            tDelta[i] = 1.0f / dir[i];
+            tMax[i]   = (pos[i] + 1 - origin[i]) / dir[i];   // distance to the next line above
+        } else if (dir[i] < 0.0f) {
+            step[i]   = -1;
+            tDelta[i] = -1.0f / dir[i];
+            tMax[i]   = (origin[i] - pos[i]) / -dir[i];      // distance to the next line below
+        }
+        // dir[i] == 0: never crosses a line on this axis, stays INF
+    }
+
+    glm::ivec3 normal(0);
+    float t = 0.0f;
+
+    while (t <= maxDist) {
+        if (isSolid(getBlock(pos.x, pos.y, pos.z))) {
+            result.hit = true;
+            result.block = pos;
+            result.normal = normal;
+            return result;
+        }
+
+        // step across whichever grid line is closest along the ray
+        int axis;
+        if (tMax.x < tMax.y && tMax.x < tMax.z) axis = 0;
+        else if (tMax.y < tMax.z)               axis = 1;
+        else                                    axis = 2;
+
+        pos[axis] += step[axis];
+        t = tMax[axis];
+        tMax[axis] += tDelta[axis];
+
+        normal = glm::ivec3(0);
+        normal[axis] = -step[axis];   // moved +x → entered through the -x face
+    }
+    return result;   // hit == false
 }

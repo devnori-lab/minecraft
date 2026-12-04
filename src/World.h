@@ -7,6 +7,12 @@
 
 class Shader;
 
+struct RayHit {
+    bool hit = false;
+    glm::ivec3 block{0};    // the block that was hit
+    glm::ivec3 normal{0};   // the face it was hit on
+};
+
 class World {
 public:
     int renderDistance = 8;   // in chunks
@@ -19,7 +25,11 @@ public:
 
     void draw(const Shader& shader) const;
 
-    size_t chunkCount() const { return m_chunks.size(); }
+    size_t chunkCount() const { return m_chunks.size(); };
+
+    void setBlock(int x, int y, int z, BlockType type);
+    RayHit raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const;
+
 
 private:
     std::unordered_map<int64_t, std::unique_ptr<Chunk>> m_chunks;
@@ -29,4 +39,6 @@ private:
 
     void generateChunk(int cx, int cz);
     bool hasAllNeighbours(int cx, int cz) const;
+
+    void remesh(int cx, int cz);
 };

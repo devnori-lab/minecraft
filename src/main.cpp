@@ -8,6 +8,8 @@
 #include "Shader.h"
 #include "Texture.h"
 #include "World.h"
+#include "LineMesh.h"
+#include <vector>
 
 using namespace std;
 
@@ -63,13 +65,25 @@ int main (){
         shader.use();
         shader.setInt("uTexture",0);
         
-        
-        
-        
-        // height of the terrain at column(x, z)
-        // auto heightAt = [](int x, int z) {
-        //     return 6 + (int)(3.0f * sin(x * 0.5f) * cos(z * 0.5f));
-        // };
+        Shader lineShader(ASSET_DIR "shaders/line.vert", ASSET_DIR "shaders/line.frag");
+
+        // 12 edges of a 1x1x1 cube from (0,0,0) to (1,1,1)
+        LineMesh outline({
+            0,0,0, 1,0,0,   1,0,0, 1,0,1,   1,0,1, 0,0,1,   0,0,1, 0,0,0,   // bottom square
+            0,1,0, 1,1,0,   1,1,0, 1,1,1,   1,1,1, 0,1,1,   0,1,1, 0,1,0,   // top square
+            0,0,0, 0,1,0,   1,0,0, 1,1,0,   1,0,1, 1,1,1,   0,0,1, 0,1,1,   // 4 vertical edges
+        });
+
+        // a "+" in the middle of the screen, in NDC
+        const float s = 0.02f;
+        LineMesh crosshair({
+            -s, 0, 0,   s, 0, 0,
+             0,-s, 0,   0, s, 0,
+        });
+
+        BlockType selected = BlockType::Planks;
+        bool leftWasDown = false, rightWasDown = false;
+      
 
         World world;
         // world.generateArea(4);
@@ -157,9 +171,44 @@ int main (){
             shader.setMat4("uView", view);
             shader.setMat4("uProjection", projection);
 
-            world.update(camera.position);
+            world.update(camera.position);            
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+            // ---- what am I looking at? ----
+            RayHit hit = world.raycast(camera.position, camera.getFront(), 6.0f);
+
+            // ---- left click: break ----
+            bool leftDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+            if (leftDown && !leftWasDown && hit.hit) {
+                world.setBlock(hit.block.x, hit.block.y, hit.block.z, BlockType::Air);
+            }
+            leftWasDown = leftDown;
+
+            // ---- right click: place against the hit face ----
+            bool rightDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+            if (rightDown && !rightWasDown && hit.hit && hit.normal != glm::ivec3(0)) {
+                glm::ivec3 p = hit.block + hit.normal;
+                world.setBlock(p.x, p.y, p.z, selected);
+            }
+            rightWasDown = rightDown;
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
             world.draw(shader);
-            
+            // ---- outline around the targeted block ----
+            if (hit.hit) {
+                glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(hit.block) - glm::vec3(0.002f));
+                model = glm::scale(model, glm::vec3(1.004f));   // a hair bigger than the block
+                lineShader.use();
+                lineShader.setMat4("uMVP", projection * view * model);
+                lineShader.setVec3("uColor", glm::vec3(0.0f));   // black
+                outline.draw();
+            }
+
+            // ---- crosshair, on top of everything ----
+            lineShader.use();
+            lineShader.setMat4("uMVP", glm::scale(glm::mat4(1.0f), glm::vec3((float)fbh / (float)fbw, 1.0f, 1.0f)));
+            lineShader.setVec3("uColor", glm::vec3(1.0f));       // white
+            glDisable(GL_DEPTH_TEST);
+            crosshair.draw();
+            glEnable(GL_DEPTH_TEST);
 
 
 
