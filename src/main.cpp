@@ -12,6 +12,7 @@
 #include <vector>
 #include "Player.h"
 #include "TextRenderer.h"
+#include "UIRenderer.h"
 
 using namespace std;
 
@@ -26,6 +27,30 @@ void resize(GLFWwindow*, int width, int height){
 static double g_scroll = 0.0;  
 void onScroll(GLFWwindow*, double /*xoffset*/, double yoffset) {
     g_scroll += yoffset;
+}
+
+// ---- block grid layout (pixels) ----
+constexpr int   GRID_COLS = 8;
+constexpr float SLOT = 48.0f;   // one cell
+constexpr float ICON = 36.0f;   // block picture inside a cell
+constexpr float PAD  = 12.0f;   // panel border around the cells
+
+constexpr int GRID_BLOCKS = static_cast<int>(BlockType::Count) - 1;   // every block except Air
+
+struct Grid {
+    float left, top;   // top-left of the first cell
+    int rows;
+};
+
+// grid centred on the screen
+Grid gridLayout(int fbw, int fbh) {
+    int rows = (GRID_BLOCKS + GRID_COLS - 1) / GRID_COLS;   // divide rounding UP
+    return { (fbw - GRID_COLS * SLOT) / 2.0f, (fbh - rows * SLOT) / 2.0f, rows };
+}
+
+// top-left of cell i. Used by BOTH drawing and clicking.
+glm::vec2 slotPos(const Grid& g, int i) {
+    return { g.left + (i % GRID_COLS) * SLOT, g.top + (i / GRID_COLS) * SLOT };
 }
 
 
@@ -124,12 +149,28 @@ int main (){
 
 
         TextRenderer text;
+        Shader uiShader(ASSET_DIR "shaders/ui.vert", ASSET_DIR "shaders/ui.frag");
+        uiShader.use();
+        uiShader.setInt("uTexture", 0);
+        UIRenderer ui;
+        bool inventoryOpen = false, eWasDown = false;
+
         bool showDebug = false, f3WasDown = false;
         int frames = 0, fps = 0;
         double fpsTimer = glfwGetTime();
 
         while (!glfwWindowShouldClose(window)){
-            glfwPollEvents(); // handles input and window events
+            glfwPollEvents(); // handles input and window event
+
+            // E: open/close the block grid
+            bool eDown = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
+            if (eDown && !eWasDown) {
+                inventoryOpen = !inventoryOpen;
+                glfwSetInputMode(window, GLFW_CURSOR,
+                                 inventoryOpen ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+                glfwGetCursorPos(window, &lastX, &lastY);   // forget the jump → camera won't spin
+            }
+            eWasDown = eDown;
 
             // camera control
             double time = glfwGetTime();
@@ -145,7 +186,7 @@ int main (){
 
             double mx, my;
             glfwGetCursorPos(window, &mx, &my);
-            camera.MouseControl((float)(mx-lastX), (float)(my-lastY));
+            if (!inventoryOpen) camera.MouseControl((float)(mx-lastX), (float)(my-lastY));
             lastX = mx;
             lastY = my;
 
@@ -162,13 +203,14 @@ int main (){
 
 
             // ---- player input ----
-            float f = 0.0f, r = 0.0f;
+            float f = 0.0f, r = 0.0f;  // gravity still works
             if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) f += 1.0f;
             if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) f -= 1.0f;
             if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) r += 1.0f;
             if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) r -= 1.0f;
             bool space = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
             bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
+            if (inventoryOpen) { f = r = 0.0f; space = shift = false; } 
 
             // F: toggle flying
             bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
@@ -253,6 +295,27 @@ int main (){
                 isBreakable(world.getBlock(hit.block.x, hit.block.y, hit.block.z))) {
                 world.setBlock(hit.block.x, hit.block.y, hit.block.z, BlockType::Air);
             }
+                        // ---- block grid: which cell is under the mouse? ----
+            int hovered = -1;
+            float mousePx = 0.0f, mousePy = 0.0f;
+            if (inventoryOpen) {
+                int ww, wh;
+                glfwGetWindowSize(window, &ww, &wh);
+                if (ww > 0 && wh > 0) {
+                    // cursor is in WINDOW units; we draw in FRAMEBUFFER pixels
+                    mousePx = (float)(mx * fbw / ww);
+                    mousePy = (float)(my * fbh / wh);
+                }
+                Grid g = gridLayout(fbw, fbh);
+                for (int i = 0; i < GRID_BLOCKS; i++) {
+                    glm::vec2 s = slotPos(g, i);
+                    if (mousePx >= s.x && mousePx < s.x + SLOT &&
+                        mousePy >= s.y && mousePy < s.y + SLOT) hovered = i;
+                }
+                if (leftDown && !leftWasDown && hovered >= 0) {
+                    selected = static_cast<BlockType>(hovered + 1);   // cell 0 = type 1 (skip Air)
+                }
+            }
             leftWasDown = leftDown;
 
             // ---- right click: place against the hit face ----
@@ -303,6 +366,67 @@ int main (){
             glDisable(GL_DEPTH_TEST);
             crosshair.draw();
             glEnable(GL_DEPTH_TEST);
+
+            // ---- block grid ----
+            if (inventoryOpen) {
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_CULL_FACE);                              // flipped y reverses winding
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);    // src*a + dst*(1-a)
+                if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+                Grid g = gridLayout(fbw, fbh);
+                float panelW = GRID_COLS * SLOT + 2 * PAD;
+                float panelH = g.rows * SLOT + 2 * PAD;
+
+                // painter's order: back to front
+                ui.rect(0, 0, (float)fbw, (float)fbh, glm::vec4(0, 0, 0, 0.45f));      // dim world
+                ui.rect(g.left - PAD, g.top - PAD, panelW, panelH, glm::vec4(0.78f, 0.78f, 0.78f, 1));
+                ui.border(g.left - PAD, g.top - PAD, panelW, panelH, 3, glm::vec4(0.2f, 0.2f, 0.2f, 1));
+
+                for (int i = 0; i < GRID_BLOCKS; i++) {
+                    glm::vec2 s = slotPos(g, i);
+                    BlockType type = static_cast<BlockType>(i + 1);
+                    float off = (SLOT - ICON) / 2.0f;
+
+                    ui.rect(s.x + 2, s.y + 2, SLOT - 4, SLOT - 4, glm::vec4(0.55f, 0.55f, 0.55f, 1)); // cell
+                    ui.tile(s.x + off, s.y + off, ICON, ICON, getBlockInfo(type).side);               // icon
+                    if (i == hovered)
+                        ui.rect(s.x + 2, s.y + 2, SLOT - 4, SLOT - 4, glm::vec4(1, 1, 1, 0.35f));     // glow
+                    if (type == selected)
+                        ui.border(s.x, s.y, SLOT, SLOT, 3, glm::vec4(1.0f, 0.85f, 0.1f, 1));          // picked
+                }
+                ui.flush(uiShader, glm::ortho(0.0f, (float)fbw, (float)fbh, 0.0f));
+
+                // tooltip: block name next to the mouse (font units = pixels / 2)
+                if (hovered >= 0) {
+                    lineShader.use();
+                    lineShader.setMat4("uMVP", glm::scale(glm::ortho(0.0f, (float)fbw, (float)fbh, 0.0f),
+                                                          glm::vec3(2.0f, 2.0f, 1.0f)));
+                    lineShader.setVec3("uColor", glm::vec3(1.0f));
+                    text.draw(mousePx / 2 + 8, mousePy / 2 - 6,
+                              getBlockInfo(static_cast<BlockType>(hovered + 1)).name);
+                }
+
+                if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+                glDisable(GL_BLEND);
+                glEnable(GL_CULL_FACE);
+                glEnable(GL_DEPTH_TEST);
+            }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

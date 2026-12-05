@@ -23,6 +23,7 @@ enum class BlockType : uint8_t {
     Count   // number of types
 };
 
+constexpr int ATLAS_TILES = 8;
 
 // Which atlas tile each of faces uses.
 struct BlockInfo {

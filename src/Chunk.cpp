@@ -21,7 +21,7 @@ static const Face faces[6]={
 };
 
 static const float UVS[4][2]={{0,0},{1,0},{1,1},{0,1}};
-constexpr int ATLAS_TILES = 8;               
+// constexpr int ATLAS_TILES = 8;               
 constexpr float TILE = 1.0f / ATLAS_TILES;     // one tile = 0.25 in UV space
 constexpr int FACE_TOP = 4;                    // positions in the FACES table
 constexpr int FACE_BOTTOM = 5;
